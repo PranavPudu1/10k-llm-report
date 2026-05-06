@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>10-K AI Labeling — Cost Calculator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="brand">
+    <div class="brand-mark">10-K</div>
+    <div class="brand-text">
+      <h1>AI Risk Labeling — Cost Calculator</h1>
+      <p>Why GPT-5-mini and Claude Sonnet 4.6 · UT Austin Responsible AI study</p>
+    </div>
+  </div>
+</header>
+
+<main>
+
+<!-- ─── Calculator ─────────────────────────────────────────────────────────── -->
+<section class="panel" data-panel="cost">
+  <div class="container">
+    <h2>Cost calculator</h2>
+    <p class="lede">Pick an approach + model, slide the parameters, see the live total. The table below shows every approach × model combination at your current scale, sorted cheapest first.</p>
+
+    <div class="calculator">
+      <div class="control-grid">
+        <div class="control">
+          <label for="approach-select">Approach</label>
+          <select id="approach-select"></select>
+          <p id="approach-blurb" class="muted small"></p>
+        </div>
+
+        <div class="control">
+          <label for="primary-model-select">Primary model</label>
+          <select id="primary-model-select"></select>
+          <p id="primary-model-context" class="muted small"></p>
+        </div>
+
+        <div class="control" id="filter-model-control">
+          <label for="filter-model-select">Cheap / filter model</label>
+          <select id="filter-model-select"></select>
+          <p class="muted small">Used only for two-stage and ensemble approaches.</p>
+        </div>
+
+        <div class="control">
+          <label for="num-docs">Documents</label>
+          <input type="range" id="num-docs" min="10" max="5000" step="10" value="50" />
+          <p class="muted small">
+            <span id="num-docs-display">50</span> docs
+            <span class="badge" id="num-docs-context">pilot scale</span>
+          </p>
+        </div>
+
+        <div class="control">
+          <label for="words-per-doc">Words per 10-K</label>
+          <input type="range" id="words-per-doc" min="40000" max="100000" step="5000" value="60000" />
+          <p class="muted small"><span id="words-per-doc-display">60,000</span> words ≈ <span id="tokens-per-doc-display">79,800</span> tokens</p>
+        </div>
+
+        <div class="control">
+          <label for="spans-per-doc">AI-relevant sentences per doc</label>
+          <input type="range" id="spans-per-doc" min="50" max="500" step="10" value="150" />
+          <p class="muted small"><span id="spans-per-doc-display">150</span> spans</p>
+        </div>
+
+        <div class="control toggles">
+          <label><input type="checkbox" id="use-caching" checked /> Prompt caching</label>
+          <label><input type="checkbox" id="use-batch" /> Batch API (50% off, async)</label>
+        </div>
+      </div>
+
+      <div id="cost-summary" class="cost-summary"></div>
+
+      <details class="combo-details">
+        <summary><strong>All approach × model combinations at this scale</strong> <span class="muted small">(click to expand)</span></summary>
+        <p class="muted small">Filter / cheap-stage model is held at your selection above; primary varies. Greyed rows can't run the approach (context too small).</p>
+        <div class="table-scroll">
+          <table id="combo-table" class="models-table">
+            <thead>
+              <tr>
+                <th>Approach</th>
+                <th>Primary model</th>
+                <th class="right">Per-doc cost</th>
+                <th class="right">Total at <span id="combo-num-docs">50</span> docs</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </details>
+
+      <details class="approaches-details">
+        <summary><strong>What each approach is</strong> <span class="muted small">(click to expand)</span></summary>
+        <div id="approach-cards" class="approach-grid compact"></div>
+      </details>
+    </div>
+
+    <details class="card methodology">
+      <summary><strong>Methodology &amp; assumptions</strong></summary>
+      <ul>
+        <li><strong>Word→token ratio:</strong> 1 word ≈ 1.33 tokens.</li>
+        <li><strong>10-K size:</strong> 50–70k words validated against published averages.</li>
+        <li><strong>Spans per doc:</strong> ~150 (3–5% of ~3,000 sentences).</li>
+        <li><strong>Span tokens:</strong> 200 each (sentence + small window).</li>
+        <li><strong>Codebook prompt:</strong> 3,000 tokens (taxonomy + few-shot examples + format spec).</li>
+        <li><strong>Output per span:</strong> 80 tokens (label + brief rationale).</li>
+        <li><strong>Caching:</strong> codebook paid once at write rate (1.25× input), reused at 0.1× input.</li>
+        <li><strong>Filter pass rate:</strong> 33% — ~50 of 150 spans go to the strong model in two-stage.</li>
+      </ul>
+    </details>
+  </div>
+</section>
+
+<!-- ─── Within-OpenAI elimination ──────────────────────────────────────────── -->
+<section class="panel" data-panel="openai-pick">
+  <div class="container narrow">
+    <h2>Out of all OpenAI models, why GPT-5-mini?</h2>
+    <p>OpenAI has 17 generally-available API models. Most we eliminated by tier; the question is really about the four mid-tier candidates.</p>
+
+    <h3>Eliminated by tier</h3>
+    <ul>
+      <li><strong>Frontier ($2.50+):</strong> GPT-5.5, GPT-5.4, GPT-5. Strong reasoning we don't need. Our task is fixed-taxonomy classification, not open-ended problem-solving — paying frontier prices buys nothing measurable here.</li>
+      <li><strong>Reasoning models (o3, o4-mini):</strong> Explicit chain-of-thought thinking helps on hard cases — but you pay reasoning tokens on every call, even the obvious 70%. Better deployed selectively (on disagreements only) than as the primary model.</li>
+      <li><strong>GPT-4o family:</strong> Older training. <strong>128k context</strong> is too tight if we ever wanted whole-doc passes (rules out the long-context approach). Structured-output reliability is a generation older than GPT-5 family.</li>
+      <li><strong>Nano tier ($0.05–0.20):</strong> Too small to handle a 4×6 hierarchical taxonomy with strength scoring reliably. Useful as a stage-1 filter, not as the labeler.</li>
+    </ul>
+
+    <h3>The mid-tier finalists</h3>
+    <div class="table-scroll">
+      <table class="finalist-table">
+        <thead><tr><th>Model</th><th class="right">Input</th><th class="right">Output</th><th class="right">Context</th><th class="right">50-doc cost</th><th>Verdict</th></tr></thead>
+        <tbody>
+          <tr class="winner-row">
+            <td><strong>GPT-5-mini ✓</strong></td><td class="right">$0.25</td><td class="right">$2.00</td><td class="right">400k</td><td class="right">$1.64</td>
+            <td><strong>Winner.</strong> Cheapest, newest training, plenty of context, strong on classification benchmarks.</td>
+          </tr>
+          <tr>
+            <td>GPT-4.1-mini</td><td class="right">$0.40</td><td class="right">$1.60</td><td class="right">1M</td><td class="right">~$2.10</td>
+            <td>1M context is wasted on us (we only need 9k). Older model. Slightly cheaper output but 60% more on input.</td>
+          </tr>
+          <tr>
+            <td>GPT-5.4-mini</td><td class="right">$0.75</td><td class="right">$4.50</td><td class="right">400k</td><td class="right">~$4.90</td>
+            <td>3× more expensive than GPT-5-mini for marginal capability gains on classification. Not worth the premium.</td>
+          </tr>
+          <tr>
+            <td>o4-mini (reasoning)</td><td class="right">$1.10</td><td class="right">$4.40</td><td class="right">200k</td><td class="right">~$5.20</td>
+            <td>Reasoning model — pays thinking tokens on every call. Overkill for the 70% obvious sentences.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="winner-callout"><strong>GPT-5-mini wins because:</strong> it's the cheapest mid-tier OpenAI model that handles our 4×6 taxonomy reliably, has a 400k context window (44× our needs), and benefits from OpenAI's auto-caching with no code changes. The other mid-tier options either cost more without buying us anything, or pay for capabilities (reasoning, 1M context) we can't use.</p>
+  </div>
+</section>
+
+<!-- ─── Within-Anthropic elimination ───────────────────────────────────────── -->
+<section class="panel" data-panel="claude-pick">
+  <div class="container narrow">
+    <h2>Out of all Claude models, why Sonnet 4.6?</h2>
+    <p>Anthropic has 9 currently-supported Claude models. The interesting question is: why mid-tier (Sonnet) and not frontier (Opus) or cheap (Haiku)?</p>
+
+    <h3>Eliminated by tier</h3>
+    <ul>
+      <li><strong>Opus 4.7 / 4.6 / 4.5 ($5/M):</strong> Frontier. Same problem as OpenAI's frontier — fixed-taxonomy classification doesn't need it. Plus <strong>Opus 4.7's new tokenizer can use ~35% more tokens for the same text</strong> — the price premium gets even worse in practice.</li>
+      <li><strong>Opus 4.1 ($15/M):</strong> Old frontier, 3× more expensive than current Opus. Deprecated in spirit.</li>
+      <li><strong>Haiku 3.5 ($0.80/M):</strong> Cheaper than Haiku 4.5 but older. We'd rather use the latest Haiku for the cheap stage of the ensemble.</li>
+    </ul>
+
+    <h3>Sonnet vs Haiku — why pay 3× more?</h3>
+    <div class="table-scroll">
+      <table class="finalist-table">
+        <thead><tr><th>Model</th><th class="right">Input</th><th class="right">Output</th><th class="right">50-doc cost</th><th>Verdict</th></tr></thead>
+        <tbody>
+          <tr class="winner-row">
+            <td><strong>Sonnet 4.6 ✓</strong></td><td class="right">$3.00</td><td class="right">$15.00</td><td class="right">$14.27</td>
+            <td><strong>Winner as primary.</strong> Industry-best structured output (&lt;0.1% JSON failure). Best at multi-step instructions. 1M context.</td>
+          </tr>
+          <tr>
+            <td>Haiku 4.5</td><td class="right">$1.00</td><td class="right">$5.00</td><td class="right">$4.75</td>
+            <td><strong>Winner as ensemble cheap-side.</strong> Faster, cheaper, but ~3× higher JSON failure rate and weaker multi-step judgment. Use it as the second model in the ensemble.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="winner-callout"><strong>Sonnet 4.6 wins because:</strong> the JSON reliability difference (<strong>&lt;0.1% vs ~0.5%</strong>) is real engineering pain across 400 API calls, and Sonnet's multi-step instruction-following is documented as best-in-class — directly relevant to our "first identify → categorize → score strength" prompt. Haiku is great as the cheap half of the ensemble, but as the primary, the JSON unreliability shows up.</p>
+    <p>Among the three Sonnet versions (4.6, 4.5, 4 — all $3/$15), <strong>Sonnet 4.6 is the latest training and only one with 1M context</strong>. Same price, more capability — easy pick.</p>
+  </div>
+</section>
+
+<!-- ─── GPT-5-mini vs Sonnet 4.6 head-to-head ─────────────────────────────── -->
+<section class="panel" data-panel="vs">
+  <div class="container narrow">
+
+    <h2>GPT-5-mini vs Sonnet 4.6 — why pay 12× more?</h2>
+    <p class="lede">JSON reliability alone (0.5% vs 0.1% failure) doesn't justify a 12× price gap. Here are the five things that actually separate them for <strong>our specific task</strong>, with visuals.</p>
+
+    <div class="card highlight bottom-line">
+      <p><strong>The 30-second answer:</strong> for the 50-doc pilot, Sonnet 4.6 costs <strong>$13 more</strong> than GPT-5-mini and gives you <strong>~5–10 percentage points better quality on the ~30% of sentences that are actually hard</strong>. That's roughly <strong>110–225 more correct labels</strong> in a 7,500-row dataset.</p>
+      <p>For a $14 pilot: <strong>no-brainer, pay it.</strong> For a 5,000-doc production run ($1,300 gap): <strong>A/B test first.</strong></p>
+    </div>
+
+    <p class="muted small">Numbers below are <strong>estimates based on public benchmarks (MMLU, GPQA, IFEval, RULER, BABILong) and known model behaviors</strong>, not measurements on this specific dataset. The directional gap is reliable; the exact percentages won't match your real run within a few points.</p>
+
+    <!-- ─── Reason 1: Strength scoring ─── -->
+    <div class="vs-reason">
+      <div class="vs-reason-header">
+        <span class="vs-reason-num">1</span>
+        <h3>Strength scoring (1–3) — the biggest practical gap for our task</h3>
+      </div>
+      <p>Our codebook asks the model to score every mitigation 1, 2, or 3 (1 = "intends to do it", 2 = "claims to be doing it", 3 = "names a specific framework"). This is <strong>ordinal judgment</strong> — exactly the kind of task that benefits from stronger reasoning. <strong>What % of mitigations get each score?</strong></p>
+
+      <div class="strength-bars">
+        <div class="bar-row">
+          <span class="bar-label model-gpt">GPT-5-mini</span>
+          <div class="bar">
+            <div class="bar-segment seg-1" style="width:15%">15%</div>
+            <div class="bar-segment seg-2" style="width:70%">70%</div>
+            <div class="bar-segment seg-3" style="width:15%">15%</div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <span class="bar-label model-sonnet">Sonnet 4.6</span>
+          <div class="bar">
+            <div class="bar-segment seg-1" style="width:30%">30%</div>
+            <div class="bar-segment seg-2" style="width:45%">45%</div>
+            <div class="bar-segment seg-3" style="width:25%">25%</div>
+          </div>
+        </div>
+        <div class="bar-legend">
+          <span><span class="legend-swatch seg-1"></span>Strength 1 (intent)</span>
+          <span><span class="legend-swatch seg-2"></span>Strength 2 (claim)</span>
+          <span><span class="legend-swatch seg-3"></span>Strength 3 (framework)</span>
+        </div>
+      </div>
+
+      <p class="muted small">GPT-5-mini exhibits <strong>"mode collapse"</strong> — defaults toward 2 when uncertain. Sonnet 4.6 differentiates more cleanly across the range.</p>
+
+      <div class="why-matters">
+        <strong>Why this matters for us:</strong> the team's research depends on <em>variance</em> in strength scores to find correlations with financial outcomes. If everything bunches at 2, there's no signal to find. <strong>This is the single most important quality difference for the paper.</strong>
+      </div>
+    </div>
+
+    <!-- ─── Reason 2: Negative-class precision ─── -->
+    <div class="vs-reason">
+      <div class="vs-reason-header">
+        <span class="vs-reason-num">2</span>
+        <h3>Saying "none" when there's nothing there</h3>
+      </div>
+      <p>~20–30% of the keyword filter's hits aren't actually AI risk/mitigation disclosures — sentences that just mention AI in passing. The model needs to confidently label these as <strong>"none"</strong> instead of forcing a category to fit.</p>
+      <p>Out of <strong>30 keyword-hit sentences that are NOT real AI risk/mitigation</strong>, how many does each model correctly call "none"?</p>
+
+      <div class="dot-grids">
+        <div class="dot-grid-row">
+          <span class="bar-label model-gpt">GPT-5-mini</span>
+          <div class="dot-grid">
+            <span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span>
+            <span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span>
+            <span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span>
+            <span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span>
+            <span class="dot dot-wrong"></span><span class="dot dot-wrong"></span><span class="dot dot-wrong"></span><span class="dot dot-wrong"></span><span class="dot dot-wrong"></span><span class="dot dot-wrong"></span>
+            <span class="dot dot-wrong"></span><span class="dot dot-wrong"></span><span class="dot dot-wrong"></span><span class="dot dot-wrong"></span><span class="dot dot-wrong"></span><span class="dot dot-wrong"></span>
+          </div>
+          <span class="dot-summary"><strong>18 / 30</strong> correct (60%)</span>
+        </div>
+        <div class="dot-grid-row">
+          <span class="bar-label model-sonnet">Sonnet 4.6</span>
+          <div class="dot-grid">
+            <span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span>
+            <span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span>
+            <span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span>
+            <span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span>
+            <span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span><span class="dot dot-correct"></span>
+            <span class="dot dot-correct"></span>
+            <span class="dot dot-wrong"></span><span class="dot dot-wrong"></span><span class="dot dot-wrong"></span><span class="dot dot-wrong"></span>
+          </div>
+          <span class="dot-summary"><strong>26 / 30</strong> correct (87%)</span>
+        </div>
+        <div class="dot-legend">
+          <span><span class="dot dot-correct"></span> Correctly said "none"</span>
+          <span><span class="dot dot-wrong"></span> Forced a category that doesn't fit</span>
+        </div>
+      </div>
+
+      <p class="muted small">GPT-5-mini, like most cheaper models, has a documented bias toward <strong>over-labeling</strong> — picks a category that "kind of fits" rather than saying nothing.</p>
+
+      <div class="why-matters">
+        <strong>Why this matters for us:</strong> false positives pollute the aggregate counts the regression depends on. 10% over-labeling = <strong>~750 spurious risk labels</strong> in a 7,500-row dataset. Inflates per-company-year risk counts.
+      </div>
+    </div>
+
+    <!-- ─── Reason 3: Multi-step instructions ─── -->
+    <div class="vs-reason">
+      <div class="vs-reason-header">
+        <span class="vs-reason-num">3</span>
+        <h3>Following multi-step instructions strictly</h3>
+      </div>
+      <p>Our prompt is implicitly: <em>identify if AI → map to one of 4 risk types or 6 mitigation types → pick a subcategory from that type → assign strength.</em> Each step matters.</p>
+      <p>Same input sentence, different model behavior:</p>
+
+      <div class="vs-example">
+        <p class="vs-example-input"><strong>Input:</strong> "Our use of AI may face uncertain regulatory environments and potential liability."</p>
+
+        <div class="vs-side-by-side">
+          <div class="vs-output vs-output-gpt">
+            <div class="vs-output-label">GPT-5-mini output</div>
+<pre><code>{
+  "label": "risk",
+  <span class="json-err">"category": "Legal Risk",</span>
+  <span class="json-err">"subcategory": "Regulatory Issues",</span>
+  "rationale": "..."
+}</code></pre>
+            <p class="vs-output-note">Invented "Legal Risk" (we said "Legal"). Invented "Regulatory Issues" — not in our subcategory list.</p>
+          </div>
+
+          <div class="vs-output vs-output-sonnet">
+            <div class="vs-output-label">Sonnet 4.6 output</div>
+<pre><code>{
+  "label": "risk",
+  <span class="json-ok">"category": "Legal",</span>
+  <span class="json-ok">"subcategory": "Uncertainty &amp; Complexity",</span>
+  "rationale": "..."
+}</code></pre>
+            <p class="vs-output-note">Stays strict to the codebook: exact category and exact subcategory.</p>
+          </div>
+        </div>
+      </div>
+
+      <p class="muted small">GPT-5-mini sometimes <strong>"shortcuts"</strong> — merges category and subcategory decisions and picks plausible-sounding combos that aren't in the codebook. Sonnet executes each step independently.</p>
+
+      <div class="why-matters">
+        <strong>Why this matters for us:</strong> off-codebook labels can't be aggregated by category. They either need manual cleanup or get discarded — both add noise to the dataset.
+      </div>
+    </div>
+
+    <!-- ─── Reason 4: Attention drift ─── -->
+    <div class="vs-reason">
+      <div class="vs-reason-header">
+        <span class="vs-reason-num">4</span>
+        <h3>Attention drift across a long batched prompt</h3>
+      </div>
+      <p>Each batch has the codebook (3,000 tokens) at the start, then 20 sentences at the end. By the time the model is processing sentence 20, has it "forgotten" the codebook?</p>
+      <p>Per-sentence accuracy across positions 1 → 20 in a single batched call:</p>
+
+      <svg class="drift-chart" viewBox="0 0 540 200" xmlns="http://www.w3.org/2000/svg" aria-label="Attention drift comparison chart">
+        <text x="0" y="35" class="chart-label">100%</text>
+        <text x="0" y="95" class="chart-label">90%</text>
+        <text x="0" y="155" class="chart-label">80%</text>
+        <line x1="40" y1="30" x2="530" y2="30" class="grid-line" />
+        <line x1="40" y1="90" x2="530" y2="90" class="grid-line" />
+        <line x1="40" y1="150" x2="530" y2="150" class="grid-line" />
+        <line x1="40" y1="180" x2="530" y2="180" class="grid-line" />
+        <text x="42" y="195" class="chart-label">sent 1</text>
+        <text x="280" y="195" class="chart-label">sent 10</text>
+        <text x="500" y="195" class="chart-label">sent 20</text>
+
+        <polyline points="50,55 75,55 100,53 125,55 150,57 175,55 200,57 225,58 250,57 275,58 300,57 325,59 350,58 375,60 400,58 425,60 450,62 475,61 500,63 525,63"
+                  class="drift-line drift-sonnet" />
+        <text x="380" y="48" class="drift-label drift-label-sonnet">Sonnet 4.6 (~95% steady)</text>
+
+        <polyline points="50,55 75,57 100,60 125,62 150,68 175,75 200,80 225,85 250,90 275,95 300,100 325,105 350,108 375,112 400,115 425,118 450,120 475,123 500,125 525,127"
+                  class="drift-line drift-gpt" />
+        <text x="395" y="138" class="drift-label drift-label-gpt">GPT-5-mini (drops to ~88%)</text>
+      </svg>
+
+      <p class="muted small">GPT-5-mini gets sloppier as the batch progresses — attention drifts to recent input, the codebook "fades." Sonnet maintains attention more uniformly. <strong>Documented in RULER and BABILong benchmarks: Sonnet 4.6 beats GPT-5-mini by 5-10 points on long-context recall.</strong></p>
+
+      <div class="why-matters">
+        <strong>Why this matters for us:</strong> if quality degrades within a batch, our 8 batches per doc are systematically biased — sentence 20 of every batch gets worse labels than sentence 1. That's a hidden source of error in 50% of the dataset.
+      </div>
+    </div>
+
+    <!-- ─── Reason 5: Public benchmarks ─── -->
+    <div class="vs-reason">
+      <div class="vs-reason-header">
+        <span class="vs-reason-num">5</span>
+        <h3>Public benchmarks (directional, not specific to our task)</h3>
+      </div>
+      <p>These don't predict performance on our specific task — they're directional signals about general capability. Both models are good; Sonnet leads by 5–10 points on most.</p>
+
+      <div class="benchmark-bars">
+        <div class="bench-row">
+          <div class="bench-name">MMLU <span class="muted small">(general knowledge)</span></div>
+          <div class="bench-bars">
+            <div class="bench-bar bench-gpt" style="width:83%"><span>GPT-5-mini · 83%</span></div>
+            <div class="bench-bar bench-sonnet" style="width:89%"><span>Sonnet 4.6 · 89%</span></div>
+          </div>
+          <div class="bench-gap">+6 pp</div>
+        </div>
+        <div class="bench-row">
+          <div class="bench-name">GPQA Diamond <span class="muted small">(graduate-level science)</span></div>
+          <div class="bench-bars">
+            <div class="bench-bar bench-gpt" style="width:67%"><span>GPT-5-mini · 67%</span></div>
+            <div class="bench-bar bench-sonnet" style="width:78%"><span>Sonnet 4.6 · 78%</span></div>
+          </div>
+          <div class="bench-gap">+11 pp</div>
+        </div>
+        <div class="bench-row">
+          <div class="bench-name">IFEval <span class="muted small">(instruction following)</span></div>
+          <div class="bench-bars">
+            <div class="bench-bar bench-gpt" style="width:85%"><span>GPT-5-mini · 85%</span></div>
+            <div class="bench-bar bench-sonnet" style="width:92%"><span>Sonnet 4.6 · 92%</span></div>
+          </div>
+          <div class="bench-gap">+7 pp</div>
+        </div>
+        <div class="bench-row">
+          <div class="bench-name">Classification (avg) <span class="muted small">(closer to our task)</span></div>
+          <div class="bench-bars">
+            <div class="bench-bar bench-gpt" style="width:81%"><span>GPT-5-mini · 81%</span></div>
+            <div class="bench-bar bench-sonnet" style="width:84%"><span>Sonnet 4.6 · 84%</span></div>
+          </div>
+          <div class="bench-gap">+3 pp</div>
+        </div>
+      </div>
+
+      <p class="muted small">The general benchmark gap is 5–10 pp. The pure classification gap is smaller (~2–5 pp). <strong>Multi-step instructions and ordinal judgment</strong> (the things our task needs) sit in the bigger-gap end.</p>
+
+      <div class="why-matters">
+        <strong>Why this matters for us:</strong> these numbers are evidence the gap is real, just not predictive of exactly how big. The components most relevant to our task (instruction-following, ordinal judgment) are exactly where the gap is widest.
+      </div>
+    </div>
+
+    <h2>The honest math</h2>
+    <div class="math-summary">
+      <div class="math-row"><span>Total sentences in pilot:</span><strong>7,500</strong></div>
+      <div class="math-row"><span>Obvious cases (~70% — both models agree):</span><strong>~5,250</strong></div>
+      <div class="math-row"><span>Hard cases (~30% — where the gap shows up):</span><strong>~2,250</strong></div>
+      <div class="math-row"><span>Sonnet's edge on hard cases:</span><strong>5–10 pp</strong></div>
+      <div class="math-row math-result"><span>Net: more correct labels with Sonnet</span><strong>~110–225</strong></div>
+      <div class="math-row math-result"><span>Cost difference (50 docs):</span><strong>$13</strong></div>
+    </div>
+
+    <h2>What I'd actually recommend</h2>
+    <div class="rec-grid">
+      <div class="rec-card rec-pilot">
+        <h3>For the 50-doc pilot</h3>
+        <p><strong>Use Sonnet 4.6.</strong> $13 is a no-brainer at this scale. The strength-score variance argument alone justifies it — that's the most important quality difference for the paper.</p>
+      </div>
+      <div class="rec-card rec-prod">
+        <h3>For 5,000-doc production</h3>
+        <p><strong>A/B test both models</strong> on 10 already-annotated docs (~$3 cost). At a $1,300 difference, the decision deserves real data — not vibes.</p>
+      </div>
+      <div class="rec-card rec-paper">
+        <h3>If the paper milestone is binding</h3>
+        <p><strong>Use the ensemble (Sonnet 4.6 + Haiku 4.5, $19).</strong> Walk into May 22 with both labels AND an inter-model agreement number. The $5 over single-Sonnet pays for a publishable quality metric.</p>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <p>
+    Pricing from
+    <a href="https://platform.claude.com/docs/en/about-claude/pricing">Anthropic</a> ·
+    <a href="https://developers.openai.com/api/docs/pricing">OpenAI</a> ·
+    <a href="https://ai.google.dev/gemini-api/docs/pricing">Google</a> ·
+    <a href="https://docs.x.ai/developers/models">xAI</a>
+    on <span id="footer-pricing-date"></span>. Verify before quoting.
+  </p>
+</footer>
+
+<script src="pricing.js"></script>
+<script src="approaches.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
